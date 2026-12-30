@@ -1,0 +1,933 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AeroTrack GCS | Autonomous Drone Tracking System</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        :root {
+            --bg-dark: #101214;
+            --panel-bg: #181b1f;
+            --panel-border: #30353c;
+            --accent-cyan: #61d5ff;
+            --accent-emerald: #62d9a7;
+            --accent-rose: #ff7777;
+            --accent-amber: #f2bd62;
+            --text-primary: #f1f4f6;
+            --text-secondary: #aeb6c0;
+            --font-sans: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            --font-mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background-color: var(--bg-dark);
+            color: var(--text-primary);
+            font-family: var(--font-sans);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow-x: hidden;
+        }
+
+        /* Top Navigation Header */
+        header {
+            background: #15181c;
+            border-bottom: 1px solid var(--panel-border);
+            padding: 0.8rem 1.5rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+        }
+
+        .brand-icon {
+            width: 34px;
+            height: 34px;
+            background: var(--accent-cyan);
+            border-radius: 6px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #000;
+            font-weight: 800;
+            font-size: 1.15rem;
+            box-shadow: none;
+        }
+
+        .brand-title {
+            font-size: 1.3rem;
+            font-weight: 700;
+            letter-spacing: 0.2px;
+        }
+
+        .header-badges {
+            display: flex;
+            align-items: center;
+            gap: 0.85rem;
+            flex-wrap: wrap;
+        }
+
+        .badge {
+            padding: 0.35rem 0.85rem;
+            border-radius: 5px;
+            font-size: 0.72rem;
+            font-weight: 600;
+            font-family: var(--font-mono);
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            background: #20242a;
+            border: 1px solid var(--panel-border);
+        }
+
+        .dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            display: inline-block;
+        }
+
+        .dot.active {
+            background-color: var(--accent-emerald);
+            box-shadow: none;
+        }
+
+        .dot.warning {
+            background-color: var(--accent-amber);
+            box-shadow: none;
+        }
+
+        .dot.danger {
+            background-color: var(--accent-rose);
+            box-shadow: none;
+        }
+
+        /* Workspace Layout */
+        main {
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+            padding: 1rem;
+            max-width: 1600px;
+            margin: 0 auto;
+            width: 100%;
+            flex: 1;
+        }
+
+        /* Top Metric Cards Row */
+        .summary-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 1rem;
+        }
+
+        .summary-card {
+            background: var(--panel-bg);
+            border: 1px solid var(--panel-border);
+            border-radius: 8px;
+            padding: 1rem 1.15rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.4rem;
+            box-shadow: none;
+        }
+
+        .summary-label {
+            font-size: 0.75rem;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            letter-spacing: 0.8px;
+            font-weight: 600;
+        }
+
+        .summary-value {
+            font-size: 1.25rem;
+            font-weight: 700;
+            font-family: var(--font-mono);
+            color: var(--accent-cyan);
+            display: flex;
+            align-items: baseline;
+            gap: 0.35rem;
+        }
+
+        .summary-subtext {
+            font-size: 0.78rem;
+            color: var(--text-secondary);
+            font-family: var(--font-mono);
+        }
+
+        /* Main Workspace split */
+        .workspace-grid {
+            display: grid;
+            grid-template-columns: 1fr 380px;
+            gap: 1rem;
+        }
+
+        .panel {
+            background: var(--panel-bg);
+            border: 1px solid var(--panel-border);
+            border-radius: 8px;
+            padding: 1rem;
+            box-shadow: none;
+        }
+
+        .panel-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 1rem;
+            padding-bottom: 0.5rem;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+        }
+
+        .panel-title {
+            font-size: 0.95rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: var(--text-secondary);
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        /* Video Feed & Canvas Overlay */
+        .video-container {
+            display: flex;
+            flex-direction: column;
+            gap: 1.25rem;
+        }
+
+        .viewport-wrapper {
+            position: relative;
+            width: 100%;
+            border-radius: 10px;
+            overflow: hidden;
+            background: #000;
+            border: 1px solid #414850;
+            box-shadow: none;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            aspect-ratio: 4 / 3;
+        }
+
+        .viewport-stream {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            display: block;
+        }
+
+        .viewport-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            cursor: crosshair;
+        }
+
+        .viewport-hint {
+            position: absolute;
+            bottom: 12px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 0, 0, 0.8);
+            backdrop-filter: blur(6px);
+            padding: 0.4rem 1rem;
+            border-radius: 20px;
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            font-size: 0.8rem;
+            color: var(--text-primary);
+            pointer-events: none;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        /* Sidebar Styles */
+        .sidebar {
+            display: flex;
+            flex-direction: column;
+            gap: 1.25rem;
+        }
+
+        /* Diagnostic Data Table */
+        .diag-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-family: var(--font-mono);
+            font-size: 0.85rem;
+        }
+
+        .diag-table tr {
+            border-bottom: 1px dashed rgba(255, 255, 255, 0.07);
+        }
+
+        .diag-table tr:last-child {
+            border-bottom: none;
+        }
+
+        .diag-table td {
+            padding: 0.5rem 0;
+        }
+
+        .diag-label {
+            color: var(--text-secondary);
+            width: 45%;
+        }
+
+        .diag-val {
+            color: var(--text-primary);
+            font-weight: 600;
+            text-align: right;
+        }
+
+        /* Controls */
+        .btn-grid {
+            display: flex;
+            flex-direction: column;
+            gap: 0.75rem;
+        }
+
+        .btn {
+            background: rgba(30, 41, 59, 0.8);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            color: var(--text-primary);
+            padding: 0.85rem 1rem;
+            border-radius: 8px;
+            font-family: var(--font-sans);
+            font-size: 0.92rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.5rem;
+            width: 100%;
+        }
+
+        .btn:hover {
+            background: rgba(51, 65, 85, 0.9);
+            border-color: var(--accent-cyan);
+            transform: translateY(-1px);
+        }
+
+        .btn-emerald {
+            background: rgba(0, 255, 157, 0.15);
+            border-color: rgba(0, 255, 157, 0.4);
+            color: var(--accent-emerald);
+        }
+
+        .btn-emerald:hover {
+            background: rgba(0, 255, 157, 0.3);
+            box-shadow: 0 0 15px rgba(0, 255, 157, 0.3);
+        }
+
+        .btn-cyan {
+            background: rgba(0, 243, 255, 0.15);
+            border-color: rgba(0, 243, 255, 0.4);
+            color: var(--accent-cyan);
+        }
+
+        .btn-cyan:hover {
+            background: rgba(0, 243, 255, 0.3);
+            box-shadow: 0 0 15px rgba(0, 243, 255, 0.3);
+        }
+
+        .btn-rose {
+            background: rgba(255, 42, 109, 0.15);
+            border-color: rgba(255, 42, 109, 0.4);
+            color: var(--accent-rose);
+        }
+
+        .btn-rose:hover {
+            background: rgba(255, 42, 109, 0.3);
+            box-shadow: 0 0 15px rgba(255, 42, 109, 0.3);
+        }
+
+        .btn-reset {
+            padding: 0.35rem 0.85rem;
+            font-size: 0.8rem;
+            width: auto;
+            border-radius: 6px;
+        }
+
+        .notice-box {
+            background: #20242a;
+            border: 1px solid var(--panel-border);
+            border-radius: 6px;
+            padding: 0.85rem;
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+            line-height: 1.4;
+        }
+
+        .chart-container {
+            width: 100%;
+            height: 180px;
+            position: relative;
+        }
+
+        .system-banner {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 1rem;
+            background: #20242a;
+            border: 1px solid var(--panel-border);
+            border-left: 3px solid var(--accent-amber);
+            border-radius: 6px;
+            padding: 0.85rem 1rem;
+        }
+
+        .eyebrow { color: var(--text-secondary); font: 600 0.7rem var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; }
+        .system-banner strong { display: block; margin-top: 0.18rem; font-size: 0.95rem; }
+        .status-chip { font: 600 0.75rem var(--font-mono); color: var(--accent-amber); white-space: nowrap; }
+        .toast { position: fixed; right: 1rem; bottom: 1rem; max-width: 360px; padding: 0.85rem 1rem; background: #262b31; border: 1px solid #48515c; border-radius: 6px; color: var(--text-primary); font-size: 0.85rem; z-index: 200; opacity: 0; transform: translateY(10px); pointer-events: none; transition: opacity .18s, transform .18s; }
+        .toast.show { opacity: 1; transform: translateY(0); }
+        .toast.error { border-left: 3px solid var(--accent-rose); }
+        .toast.ok { border-left: 3px solid var(--accent-emerald); }
+        .btn:disabled { opacity: .45; cursor: not-allowed; transform: none; box-shadow: none; }
+
+        @media (max-width: 1200px) {
+            .summary-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+            .workspace-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <!-- Header -->
+    <header>
+        <div class="brand">
+            <div class="brand-icon">AT</div>
+            <div class="brand-title">AeroTrack <span style="color:var(--text-secondary); font-weight:500;">Ground Control</span></div>
+        </div>
+
+        <div class="header-badges">
+            <div class="badge">
+                <span class="dot warning" id="dot-pixhawk"></span>
+                <span>HARDWARE: <strong id="val-pixhawk">INITIALIZING</strong></span>
+            </div>
+            <div class="badge">
+                <span class="dot danger" id="dot-arm"></span>
+                <span>ARMED: <strong id="val-armed">FALSE</strong></span>
+            </div>
+            <div class="badge">
+                <span class="dot warning" id="dot-gps"></span>
+                <span>GPS: <strong id="val-gps">NO GPS (0 SATS)</strong></span>
+            </div>
+            <div class="badge">
+                <span class="dot active" id="dot-ekf"></span>
+                <span>EKF: <strong id="val-ekf">EKF OK</strong></span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main>
+        <section class="system-banner" aria-live="polite">
+            <div>
+                <span class="eyebrow">Operating mode</span>
+                <strong id="system-banner-title">Connecting to flight controller</strong>
+            </div>
+            <span class="status-chip" id="system-banner-status">TELEMETRY PENDING</span>
+        </section>
+        <!-- Top Summary Cards Row -->
+        <div class="summary-grid">
+            <div class="summary-card">
+                <span class="summary-label">Hardware Connection</span>
+                <div class="summary-value" id="card-conn-label">DISCONNECTED</div>
+                <span class="summary-subtext" id="card-firmware">Port: N/A | FW: N/A</span>
+            </div>
+            <div class="summary-card">
+                <span class="summary-label">Attitude (Roll / Pitch)</span>
+                <div class="summary-value" id="card-attitude">R: 0.0° | P: 0.0°</div>
+                <span class="summary-subtext" id="card-heading">Heading: 0°</span>
+            </div>
+            <div class="summary-card">
+                <span class="summary-label">Altitude & Flight Mode</span>
+                <div class="summary-value" id="card-alt-mode">0.0 m <span style="font-size:0.9rem; color:var(--accent-emerald);" id="card-mode-text">STANDALONE</span></div>
+                <span class="summary-subtext" id="card-track-status">Tracker: Lost</span>
+            </div>
+            <div class="summary-card">
+                <span class="summary-label">Power & Link Health</span>
+                <div class="summary-value" id="card-battery">0.0 V</div>
+                <span class="summary-subtext" id="card-gps-hdop">GPS: NO FIX (HDOP: --)</span>
+            </div>
+        </div>
+
+        <!-- Main Grid -->
+        <div class="workspace-grid">
+            <!-- Left Column: Video Feed & Live Error Trajectory Chart -->
+            <div class="video-container">
+                <div class="panel">
+                    <div class="panel-header">
+                        <div class="panel-title">
+                            <span>Live camera / target selection</span>
+                        </div>
+                        <button class="btn btn-rose btn-reset" onclick="resetTarget()">Reset Target</button>
+                    </div>
+
+                    <div class="viewport-wrapper">
+                        <img id="stream-img" class="viewport-stream" src="/video_feed" alt="Live Feed" onload="initCanvasOverlay()">
+                        <canvas id="roi-canvas" class="viewport-canvas"></canvas>
+
+                        <div class="viewport-hint">
+                            <span>🖱️ Click & Drag a box on video feed to select target</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Error Trajectory Chart -->
+                <div class="panel">
+                    <div class="panel-header">
+                        <div class="panel-title">Tracking error history</div>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="errorChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Column: Pixhawk Diagnostics & Controls -->
+            <div class="sidebar">
+                <!-- Vehicle Telemetry Table -->
+                <div class="panel">
+                    <div class="panel-header">
+                        <div class="panel-title">Flight controller diagnostics</div>
+                    </div>
+                    <table class="diag-table">
+                        <tr>
+                            <td class="diag-label">Connection:</td>
+                            <td class="diag-val" id="d-conn" style="color:var(--accent-cyan);">CONNECTING...</td>
+                        </tr>
+                        <tr>
+                            <td class="diag-label">Serial Port:</td>
+                            <td class="diag-val" id="d-port">COM6 (115200)</td>
+                        </tr>
+                        <tr>
+                            <td class="diag-label">FCU Firmware:</td>
+                            <td class="diag-val" id="d-fw">APM:Copter-4.6</td>
+                        </tr>
+                        <tr>
+                            <td class="diag-label">Arming State:</td>
+                            <td class="diag-val" id="d-armed" style="color:var(--accent-rose);">DISARMED</td>
+                        </tr>
+                        <tr>
+                            <td class="diag-label">Flight Mode:</td>
+                            <td class="diag-val" id="d-mode">GUIDED</td>
+                        </tr>
+                        <tr>
+                            <td class="diag-label">Pitch Angle:</td>
+                            <td class="diag-val" id="d-pitch">0.0°</td>
+                        </tr>
+                        <tr>
+                            <td class="diag-label">Roll Angle:</td>
+                            <td class="diag-val" id="d-roll">0.0°</td>
+                        </tr>
+                        <tr>
+                            <td class="diag-label">Yaw Heading:</td>
+                            <td class="diag-val" id="d-yaw">0°</td>
+                        </tr>
+                        <tr>
+                            <td class="diag-label">Battery Voltage:</td>
+                            <td class="diag-val" id="d-battery">0.0 V</td>
+                        </tr>
+                        <tr>
+                            <td class="diag-label">GPS Fix State:</td>
+                            <td class="diag-val" id="d-gps-fix">NO GPS</td>
+                        </tr>
+                        <tr>
+                            <td class="diag-label">Satellites:</td>
+                            <td class="diag-val" id="d-gps-sats">0 Sats</td>
+                        </tr>
+                        <tr>
+                            <td class="diag-label">EKF Status:</td>
+                            <td class="diag-val" id="d-ekf" style="color:var(--accent-emerald);">EKF OK</td>
+                        </tr>
+                        <tr>
+                            <td class="diag-label">Pre-arm Check:</td>
+                            <td class="diag-val" id="d-prearm">WAITING FOR PIXHAWK</td>
+                        </tr>
+                        <tr>
+                            <td class="diag-label">Armable:</td>
+                            <td class="diag-val" id="d-armable">UNKNOWN</td>
+                        </tr>
+                        <tr id="row-armable-checks" style="display:none;">
+                            <td class="diag-label">Why not armable:</td>
+                            <td class="diag-val" id="d-armable-checks"></td>
+                        </tr>
+                        <tr>
+                            <td class="diag-label">Prop spin (armed):</td>
+                            <td class="diag-val" id="d-spin-arm">--</td>
+                        </tr>
+                        <tr>
+                            <td class="diag-label">Tracker Command:</td>
+                            <td class="diag-val" id="d-command-preview">WAITING</td>
+                        </tr>
+                    </table>
+                </div>
+
+                <!-- Flight Controls -->
+                <div class="panel">
+                    <div class="panel-header">
+                        <div class="panel-title">Flight actions</div>
+                    </div>
+                    <div class="btn-grid">
+                        <button class="btn btn-emerald" id="btn-arm" onclick="sendCommand('arm')">
+                            Arm only
+                        </button>
+                        <button class="btn btn-rose" id="btn-disarm" onclick="sendCommand('disarm')">
+                            Disarm
+                        </button>
+                        <button class="btn btn-cyan" id="btn-takeoff" onclick="sendCommand('takeoff')">
+                            Take off (3 m)
+                        </button>
+                        <button class="btn btn-cyan" onclick="sendCommand('hover')">
+                            Hold position
+                        </button>
+                        <button class="btn btn-rose" onclick="sendCommand('rtl')">
+                            Return to launch
+                        </button>
+                    </div>
+                </div>
+
+                <!-- System Notice -->
+                <div class="panel">
+                    <div class="panel-header">
+                        <div class="panel-title">ℹ️ Operations Guidance</div>
+                    </div>
+                    <div class="notice-box">
+                        <p style="margin-bottom: 0.4rem;"><strong style="color: var(--text-primary);">Visual Target Lock:</strong></p>
+                        <ul style="padding-left: 1.1rem; display: flex; flex-direction: column; gap: 0.35rem;">
+                            <li>Drag ROI box on live feed to lock target.</li>
+                            <li>Press <strong>Reset Target</strong> to disengage tracking and hover in place.</li>
+                            <li>RC Transmitter override remains active at all times.</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        // Interactive Canvas ROI Selection
+        const canvas = document.getElementById('roi-canvas');
+        const ctx = canvas.getContext('2d');
+        const img = document.getElementById('stream-img');
+
+        let isDrawing = false;
+        let startX = 0, startY = 0, currentX = 0, currentY = 0;
+
+        function initCanvasOverlay() {
+            canvas.width = img.clientWidth || 640;
+            canvas.height = img.clientHeight || 480;
+        }
+
+        window.addEventListener('resize', initCanvasOverlay);
+
+        canvas.addEventListener('mousedown', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            startX = e.clientX - rect.left;
+            startY = e.clientY - rect.top;
+            isDrawing = true;
+        });
+
+        canvas.addEventListener('mousemove', (e) => {
+            if (!isDrawing) return;
+            const rect = canvas.getBoundingClientRect();
+            currentX = e.clientX - rect.left;
+            currentY = e.clientY - rect.top;
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.strokeStyle = '#00f3ff';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([6, 4]);
+            ctx.strokeRect(startX, startY, currentX - startX, currentY - startY);
+            ctx.fillStyle = 'rgba(0, 243, 255, 0.15)';
+            ctx.fillRect(startX, startY, currentX - startX, currentY - startY);
+        });
+
+        canvas.addEventListener('mouseup', (e) => {
+            if (!isDrawing) return;
+            isDrawing = false;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            const rect = canvas.getBoundingClientRect();
+            const endX = e.clientX - rect.left;
+            const endY = e.clientY - rect.top;
+
+            const scaleX = 640 / (canvas.width || 640);
+            const scaleY = 480 / (canvas.height || 480);
+
+            const x = Math.round(Math.min(startX, endX) * scaleX);
+            const y = Math.round(Math.min(startY, endY) * scaleY);
+            const w = Math.round(Math.abs(endX - startX) * scaleX);
+            const h = Math.round(Math.abs(endY - startY) * scaleY);
+
+            if (w > 10 && h > 10) {
+                sendRoiSelection(x, y, w, h);
+            }
+        });
+
+        function sendRoiSelection(x, y, w, h) {
+            fetch('/api/select_roi', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ x, y, w, h })
+            })
+            .then(res => res.json())
+            .then(data => showToast(data.success ? 'Target selected. Tracking is active.' : (data.error || 'Target selection failed.'), data.success ? 'ok' : 'error'))
+            .catch(() => showToast('Could not send target selection to the server.', 'error'));
+        }
+
+        function resetTarget() {
+            fetch('/api/command', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ command: 'reset_target' })
+            })
+            .then(res => res.json())
+            .then(data => showToast(data.message || data.error || 'Target reset.', data.success ? 'ok' : 'error'))
+            .catch(() => showToast('Could not reset the target.', 'error'));
+        }
+
+        function sendCommand(cmd) {
+            if ((cmd === 'takeoff' || cmd === 'rtl' || cmd === 'disarm') && !window.confirm(`Confirm ${cmd === 'rtl' ? 'Return to Launch' : cmd === 'disarm' ? 'Disarm' : 'Take Off'} command?`)) return;
+            fetch('/api/command', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ command: cmd })
+            })
+            .then(res => res.json())
+            .then(data => showToast(data.message || data.error || 'Command completed.', data.success ? 'ok' : 'error'))
+            .catch(() => showToast('Command could not reach the flight controller.', 'error'));
+        }
+
+        let toastTimer;
+        let lastCmdResultAt = null; // dedupe async command-result toasts
+        function showToast(message, kind) {
+            const toast = document.getElementById('toast');
+            toast.textContent = message;
+            toast.className = `toast ${kind || ''} show`;
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => { toast.className = 'toast'; }, 4200);
+        }
+
+        // Real-time Error Chart Setup
+        const chartCtx = document.getElementById('errorChart').getContext('2d');
+        const maxDataPoints = 30;
+        const errorChart = new Chart(chartCtx, {
+            type: 'line',
+            data: {
+                labels: Array(maxDataPoints).fill(''),
+                datasets: [
+                    { label: 'Yaw Error (X)', borderColor: '#00f3ff', data: [], borderWidth: 2, tension: 0.3, pointRadius: 0 },
+                    { label: 'Alt Error (Y)', borderColor: '#00ff9d', data: [], borderWidth: 2, tension: 0.3, pointRadius: 0 },
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { labels: { color: '#94a3b8', font: { family: 'Outfit' } } } },
+                scales: {
+                    x: { grid: { display: false } },
+                    y: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#94a3b8' } }
+                }
+            }
+        });
+
+        // Detailed Telemetry Polling Loop (Every 200 ms)
+        setInterval(() => {
+            fetch('/api/telemetry')
+                .then(res => res.json())
+                .then(data => {
+                    if (!data) return;
+
+                    const d = data.drone || {};
+                    const flightControlsEnabled = Boolean(d.connected && d.commandable);
+                    document.getElementById('btn-arm').disabled = !flightControlsEnabled;
+                    document.getElementById('btn-takeoff').disabled = !flightControlsEnabled;
+                    // Disarm stays available whenever the link is up — it is the
+                    // primary safety control and must work even mid-command.
+                    document.getElementById('btn-disarm').disabled = !Boolean(d.connected);
+
+                    const bannerTitle = document.getElementById('system-banner-title');
+                    const bannerStatus = document.getElementById('system-banner-status');
+                    if (data.dry_run) {
+                        bannerTitle.innerText = 'Dry run active — commands are calculated but never sent';
+                        bannerStatus.innerText = 'SAFE PREVIEW';
+                        bannerStatus.style.color = 'var(--accent-amber)';
+                    } else if (!d.connected) {
+                        bannerTitle.innerText = d.connection_error || 'Flight controller telemetry is unavailable';
+                        bannerStatus.innerText = 'LINK OFFLINE';
+                        bannerStatus.style.color = 'var(--accent-rose)';
+                    } else if (d.armed && !d.is_armable) {
+                        bannerTitle.innerText = (d.prearm_status || 'Pre-arm checks are failing') + ' — motors are ARMED, propellers can spin!';
+                        bannerStatus.innerText = 'ARMED / NOT ARMABLE';
+                        bannerStatus.style.color = 'var(--accent-rose)';
+                    } else if (!d.is_armable) {
+                        bannerTitle.innerText = d.prearm_status || 'Waiting for pre-arm checks';
+                        bannerStatus.innerText = 'NOT ARMABLE';
+                        bannerStatus.style.color = 'var(--accent-amber)';
+                    } else {
+                        bannerTitle.innerText = 'Flight controller is ready for operator confirmation';
+                        bannerStatus.innerText = 'ARMABLE';
+                        bannerStatus.style.color = 'var(--accent-emerald)';
+                    }
+
+                    // Header Badges
+                    const isConnected = d.connected;
+                    const pixDot = document.getElementById('dot-pixhawk');
+                    const valPixhawk = document.getElementById('val-pixhawk');
+                    if (isConnected) {
+                        pixDot.className = "dot active";
+                        valPixhawk.innerText = d.status_label || "PIXHAWK CONNECTED";
+                    } else {
+                        pixDot.className = "dot danger";
+                        valPixhawk.innerText = d.status_label || "STANDALONE";
+                    }
+
+                    const armDot = document.getElementById('dot-arm');
+                    const valArmed = document.getElementById('val-armed');
+                    if (d.armed) {
+                        armDot.className = "dot active";
+                        valArmed.innerText = "ARMED";
+                        valArmed.style.color = "var(--accent-emerald)";
+                    } else {
+                        armDot.className = "dot danger";
+                        valArmed.innerText = "DISARMED";
+                        valArmed.style.color = "var(--accent-rose)";
+                    }
+
+                    const gpsDot = document.getElementById('dot-gps');
+                    const valGps = document.getElementById('val-gps');
+                    const gpsInfo = d.gps || {};
+                    valGps.innerText = `${gpsInfo.fix_type || 'NO GPS'} (${gpsInfo.satellites || 0} SATS)`;
+                    if (gpsInfo.fix_type === '3D FIX' || gpsInfo.fix_type === 'RTK FIXED') {
+                        gpsDot.className = "dot active";
+                    } else if (gpsInfo.fix_type === '2D FIX') {
+                        gpsDot.className = "dot warning";
+                    } else {
+                        gpsDot.className = "dot danger";
+                    }
+
+                    const ekfDot = document.getElementById('dot-ekf');
+                    const valEkf = document.getElementById('val-ekf');
+                    const ekfInfo = d.ekf || {};
+                    valEkf.innerText = ekfInfo.status_text || "EKF OK";
+                    ekfDot.className = ekfInfo.healthy ? "dot active" : "dot warning";
+
+                    // Summary Cards
+                    document.getElementById('card-conn-label').innerText = d.status_label || "DISCONNECTED";
+                    document.getElementById('card-firmware').innerText = `Port: ${d.port || 'N/A'} | FW: ${d.firmware || 'N/A'}`;
+
+                    const att = d.attitude || { pitch: 0, roll: 0, yaw: 0, heading: 0 };
+                    document.getElementById('card-attitude').innerText = `P: ${att.pitch}° | R: ${att.roll}°`;
+                    document.getElementById('card-heading').innerText = `Yaw Heading: ${att.heading}°`;
+
+                    document.getElementById('card-alt-mode').innerHTML = `${(d.altitude || 0).toFixed(1)} m <span style="font-size:0.9rem; color:var(--accent-emerald);" id="card-mode-text">${d.mode || 'STANDALONE'}</span>`;
+                    document.getElementById('card-track-status').innerText = `Tracker: ${data.status || 'Lost'}`;
+
+                    const bat = d.battery || { voltage: 0, current: 0 };
+                    document.getElementById('card-battery').innerText = `${(bat.voltage || 0).toFixed(1)} V`;
+                    document.getElementById('card-gps-hdop').innerText = `GPS: ${gpsInfo.fix_type || 'NO FIX'} (HDOP: ${gpsInfo.hdop || '--'})`;
+
+                    // Diagnostics Table
+                    document.getElementById('d-conn').innerText = isConnected ? "ONLINE" : (d.connection_error || "OFFLINE");
+                    document.getElementById('d-conn').style.color = isConnected ? "var(--accent-emerald)" : "var(--accent-rose)";
+                    document.getElementById('d-port').innerText = d.port || "N/A";
+                    document.getElementById('d-fw').innerText = d.firmware || "APM:Copter";
+                    document.getElementById('d-armed').innerText = d.armed ? "ARMED" : "DISARMED";
+                    document.getElementById('d-armed').style.color = d.armed ? "var(--accent-emerald)" : "var(--accent-rose)";
+                    document.getElementById('d-mode').innerText = d.mode || "GUIDED";
+                    document.getElementById('d-pitch').innerText = `${att.pitch}°`;
+                    document.getElementById('d-roll').innerText = `${att.roll}°`;
+                    document.getElementById('d-yaw').innerText = `${att.heading}° (Yaw: ${att.yaw}°)`;
+                    document.getElementById('d-battery').innerText = `${(bat.voltage || 0).toFixed(2)} V (${(bat.current || 0).toFixed(1)} A)`;
+                    document.getElementById('d-gps-fix').innerText = gpsInfo.fix_type || "NO GPS";
+                    document.getElementById('d-gps-sats').innerText = `${gpsInfo.satellites || 0} Sats (HDOP: ${gpsInfo.hdop || '--'})`;
+                    document.getElementById('d-ekf').innerText = ekfInfo.status_text || "EKF OK";
+                    const isArmed = Boolean(d.armed);
+                    const armable = isArmed || Boolean(d.is_armable);
+                    document.getElementById('d-armable').innerText = isArmed ? "YES (ARMED)" : (armable ? "YES" : "NO");
+                    document.getElementById('d-armable').style.color = armable ? "var(--accent-emerald)" : "var(--accent-rose)";
+                    document.getElementById('d-prearm').innerText = isArmed ? "ARMED" : (d.prearm_status || "WAITING FOR PIXHAWK");
+                    document.getElementById('d-prearm').style.color = armable ? "var(--accent-emerald)" : "var(--accent-amber)";
+
+                    // Prop-spin behaviour — why armed motors may or may not turn
+                    const spinArm = d.spin_arm;
+                    const spinEl = document.getElementById('d-spin-arm');
+                    if (spinArm === null || spinArm === undefined) {
+                        spinEl.innerText = '-- (reading MOT_SPIN_ARM)';
+                    } else if (spinArm === 0) {
+                        spinEl.innerText = 'OFF — props only spin on throttle';
+                        spinEl.style.color = 'var(--accent-amber)';
+                    } else {
+                        spinEl.innerText = `ON — props spin slowly while armed (${spinArm})`;
+                        spinEl.style.color = 'var(--accent-emerald)';
+                    }
+
+                    // Surface async flight-command outcomes (arm / takeoff) once
+                    const cmdRes = d.last_command_result;
+                    if (cmdRes && cmdRes.at && cmdRes.at !== lastCmdResultAt) {
+                        lastCmdResultAt = cmdRes.at;
+                        showToast(`[${cmdRes.command.toUpperCase()}] ${cmdRes.reason}`, cmdRes.ok ? 'ok' : 'error');
+                    }
+
+                    // Explain WHY arming is blocked, check by check (only show when disarmed and checks fail)
+                    const checks = d.armable_checks || [];
+                    const checksRow = document.getElementById('row-armable-checks');
+                    if (!isArmed && checks.length && checks.some(c => !c.ok)) {
+                        checksRow.style.display = '';
+                        document.getElementById('d-armable-checks').innerHTML = checks.map(c =>
+                            `<span style="color:${c.ok ? 'var(--accent-emerald)' : 'var(--accent-rose)'};">${c.ok ? '✓' : '✗'}</span> ${c.label}`
+                        ).join('<br>');
+                    } else {
+                        checksRow.style.display = 'none';
+                    }
+                    const preview = data.command_preview || { vx: 0, vz: 0, yaw_rate: 0 };
+                    const prefix = data.dry_run ? "DRY RUN — " : "";
+                    document.getElementById('d-command-preview').innerText =
+                        `${prefix}vx ${preview.vx} m/s | vz ${preview.vz} m/s | yaw ${preview.yaw_rate} rad/s`;
+
+                    // Chart Update
+                    errorChart.data.datasets[0].data.push(data.error_x || 0);
+                    errorChart.data.datasets[1].data.push(data.error_y || 0);
+
+                    if (errorChart.data.datasets[0].data.length > maxDataPoints) {
+                        errorChart.data.datasets[0].data.shift();
+                        errorChart.data.datasets[1].data.shift();
+                    }
+                    errorChart.update('none');
+                })
+                .catch(err => console.error(err));
+        }, 200);
+    </script>
+</body>
+</html>

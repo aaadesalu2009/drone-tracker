@@ -1,0 +1,8 @@
+opencv-python>=4.5.0
+opencv-contrib-python>=4.5.0
+numpy>=1.20.0
+flask>=2.0.0
+flask-cors>=3.0.0
+dronekit>=2.9.2
+pymavlink>=2.4.8
+pyserial>=3.5
