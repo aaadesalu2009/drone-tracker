@@ -4,6 +4,16 @@ A computer-vision prototype that tracks an operator-selected object in a camera 
 
 The system has a local OpenCV view and a Flask Ground Control Station at `http://127.0.0.1:5000`. It supports CSRT/MIL tracking (with KCF fallback if CSRT is unavailable), target re-identification, yaw/altitude/depth PID control, telemetry, ROI selection, hover/reset, and RTL.
 
+## Demo
+
+Web Ground Control Station (simulated feed):
+
+![Web Ground Control Station](docs/web_gcs.png)
+
+Local tracker HUD (simulated feed):
+
+![Tracker HUD](docs/tracker_hud.png)
+
 ## Safety first
 
 This is prototype flight-control software, not a certified safety system. The default configuration is `bench`: it can connect and display telemetry/video but **cannot arm or take off**, and **does not transmit motion commands** to the vehicle. Startup never arms or takes off, and this app does not disable RC, GCS, or crash failsafes.
